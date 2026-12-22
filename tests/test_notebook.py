@@ -182,7 +182,7 @@ def test_committed_outputs_show_a_full_run_without_errors():
     assert [c.execution_count for c in code] == list(range(1, len(code) + 1))
     outputs = [o for c in code for o in c.outputs]
     assert [o for o in outputs if o.output_type == "error" or o.get("name") == "stderr"] == []
-    assert sum("image/png" in o.get("data", {}) for o in outputs) == 5
+    assert sum("image/png" in o.get("data", {}) for o in outputs) == 6
 
 
 def test_file_holds_no_local_path_and_no_key():
@@ -249,3 +249,28 @@ def test_every_other_narrative_figure_matches_the_data():
     ):
         assert phrase in text, phrase
     assert classify.risk_summary(rows)["real_without_amount"] == report["Montos vacíos"]
+
+
+def test_narrative_names_the_category_leader_by_count_and_by_amount():
+    _, rows = computed()
+    real = rows[rows["categoria_reclamo"] != "Consulta/Sin Reclamo"]
+    by_category = real.groupby("categoria_reclamo")["monto_pedido_ars"]
+    counts = by_category.size().sort_values(ascending=False)
+    amounts = by_category.sum().sort_values(ascending=False)
+
+    def millions(value):
+        return es(Decimal(str(value)) / 1_000_000, 1)
+
+    leader, quality = "Logística/Entrega", "Calidad de Producto"
+    assert counts.index[0] == amounts.index[0] == leader
+    assert list(counts.index).index(quality) == 1
+    assert list(amounts.index).index(quality) == 2
+    share = es(100 * amounts[leader] / amounts.sum(), 0)
+    text = narrative()
+    for phrase in (
+        f"{leader} encabeza en cantidad, con {counts[leader]} reclamos",
+        f"y en monto, con ARS {millions(amounts[leader])} M ({share} %)",
+        f"{quality} es segunda por cantidad ({counts[quality]})",
+        f"tercera por monto (ARS {millions(amounts[quality])} M)",
+    ):
+        assert phrase in text, phrase
