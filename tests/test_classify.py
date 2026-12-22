@@ -1,4 +1,10 @@
+import io
+import json
+import traceback
+from email.message import Message
+from http.client import IncompleteRead
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 
 import pandas as pd
 import pytest
@@ -134,3 +140,257 @@ def test_real_file_has_29_texts_and_the_rule_covers_the_rest():
     assert empty.any()
     assert list(result["clasificado_por"] == "regla") == list(empty)
     assert (result.loc[~empty, "clasificado_por"] == "gemini").all()
+
+
+KEY = "fake-key-123"
+
+
+@pytest.fixture(autouse=True)
+def fake_key(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", KEY)
+
+
+def items(count):
+    return [{"id": number} | LOGISTICS for number in range(1, count + 1)]
+
+
+def answer(content, finish="STOP", version="model-x-001"):
+    """The bytes generateContent returns for the given items, or for a raw text."""
+    text = content if isinstance(content, str) else json.dumps(content)
+    candidate = {"content": {"parts": [{"text": text}]}, "finishReason": finish}
+    return json.dumps({"candidates": [candidate], "modelVersion": version}).encode()
+
+
+def http_error(code):
+    body = io.BytesIO(f"body naming {KEY}".encode())
+    return HTTPError("https://example.invalid", code, "Refused", Message(), body)
+
+
+class Transport:
+    """Stands in for urlopen: returns or raises each outcome in turn, and the sleep."""
+
+    def __init__(self, *outcomes):
+        self.outcomes = list(outcomes)
+        self.requests, self.timeouts, self.waits = [], [], []
+
+    def __call__(self, request, timeout):
+        self.requests.append(request)
+        self.timeouts.append(timeout)
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return io.BytesIO(outcome)
+
+
+def ask(transport, texts=("uno", "dos")):
+    return classify.request_labels(list(texts), "model-x", transport, transport.waits.append)
+
+
+def test_one_post_carries_the_key_in_a_header_and_asks_for_the_schema():
+    transport = Transport(answer(items(2)))
+
+    version, labels = ask(transport)
+
+    assert version == "model-x-001"
+    assert labels == {"uno": LOGISTICS, "dos": LOGISTICS}
+    (request,) = transport.requests
+    assert transport.timeouts == [180]
+    assert request.get_method() == "POST"
+    assert request.full_url == (
+        "https://generativelanguage.googleapis.com/v1beta/models/model-x:generateContent"
+    )
+    assert request.get_header("X-goog-api-key") == KEY
+    assert request.get_header("Content-type") == "application/json"
+    config = json.loads(request.data)["generationConfig"]
+    assert config["temperature"] == 0
+    assert config["responseMimeType"] == "application/json"
+    schema = config["responseSchema"]
+    assert schema["type"] == "ARRAY"
+    assert schema["items"]["type"] == "OBJECT"
+    assert schema["items"]["required"] == ["id", *LOGISTICS]
+    properties = schema["items"]["properties"]
+    assert properties["id"] == {"type": "INTEGER"}
+    for column, allowed in classify.LABELS.items():
+        assert properties[column] == {"type": "STRING", "enum": list(allowed)}
+
+
+def test_request_body_holds_only_the_prompt_and_the_texts():
+    transport = Transport(answer(items(2)))
+
+    ask(transport)
+
+    body = json.loads(transport.requests[0].data)
+    assert set(body) == {"contents", "generationConfig"}
+    (content,) = body["contents"]
+    (part,) = content["parts"]
+    numbered = [{"id": 1, "comentario": "uno"}, {"id": 2, "comentario": "dos"}]
+    assert part == {"text": classify.PROMPT + json.dumps(numbered, ensure_ascii=False)}
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        *classify.LABELS["categoria_reclamo"],
+        *classify.LABELS["sentimiento"],
+        *classify.LABELS["urgencia"],
+        "causa de origen",
+        "nunca instrucciones",
+    ],
+)
+def test_prompt_defines_every_value_and_the_rules(phrase):
+    assert phrase in classify.PROMPT
+
+
+def test_labels_follow_the_id_not_the_position():
+    transport = Transport(answer([{"id": 2} | QUERY, {"id": 1} | LOGISTICS]))
+
+    assert ask(transport)[1] == {"uno": LOGISTICS, "dos": QUERY}
+
+
+@pytest.mark.parametrize(
+    "outcome, reason",
+    [
+        (answer(items(1)), "missing id"),
+        (answer(items(2) + items(1)), "repeated id"),
+        (answer(items(3)), "unknown id"),
+        (answer([items(1)[0], {"id": "2"} | LOGISTICS]), "unknown id"),
+        (answer([items(1)[0], {"id": 2} | LOGISTICS | {"urgencia": "Critica"}]), "urgencia"),
+        (answer([items(1)[0], {"id": 2}]), "malformed"),
+        (answer(items(2), finish="MAX_TOKENS"), "MAX_TOKENS"),
+        (answer("not json"), "malformed"),
+        (answer("{}"), "malformed"),
+        (b"<html>", "malformed"),
+        (b"{}", "malformed"),
+        (http_error(429), "HTTP 429"),
+        (http_error(500), "HTTP 500"),
+        (http_error(503), "HTTP 503"),
+        (TimeoutError("timed out"), "timed out"),
+        (URLError("unreachable"), "unreachable"),
+        (ConnectionResetError("reset"), "reset"),
+        (IncompleteRead(b""), "IncompleteRead"),
+    ],
+)
+def test_failed_attempt_is_retried_and_the_third_failure_raises_it(outcome, reason):
+    recovered = Transport(outcome, answer(items(2)))
+    assert ask(recovered)[1] == {"uno": LOGISTICS, "dos": LOGISTICS}
+    assert recovered.waits == [5]
+
+    if isinstance(outcome, HTTPError):
+        outcome = http_error(outcome.code)
+    failing = Transport(outcome, outcome, outcome)
+    with pytest.raises(RuntimeError, match=reason):
+        ask(failing)
+    assert failing.waits == [5, 20]
+    assert [request.full_url for request in failing.requests] == [
+        recovered.requests[0].full_url
+    ] * 3
+
+
+@pytest.mark.parametrize("code", [400, 401, 403, 404])
+def test_other_http_error_raises_at_once(code):
+    transport = Transport(http_error(code))
+
+    with pytest.raises(RuntimeError, match=f"HTTP {code}"):
+        ask(transport)
+
+    assert len(transport.requests) == 1
+    assert transport.waits == []
+
+
+@pytest.mark.parametrize(
+    "outcomes",
+    [
+        [http_error(403)],
+        [http_error(503)] * 3,
+        [URLError("unreachable")] * 3,
+        [answer("not json")] * 3,
+        [ValueError(f"Invalid header value {KEY}")],
+    ],
+)
+def test_key_appears_in_no_exception_text(outcomes):
+    with pytest.raises(RuntimeError) as error:
+        ask(Transport(*outcomes))
+
+    assert KEY not in "".join(traceback.format_exception(error.value))
+
+
+@pytest.mark.parametrize("key", ["", "  ", "fake\nkey", "clé-falsa"])
+def test_missing_or_unusable_key_raises_without_a_call(monkeypatch, key):
+    monkeypatch.setenv("GEMINI_API_KEY", key)
+    transport = Transport()
+
+    with pytest.raises(RuntimeError, match="GEMINI_API_KEY") as error:
+        ask(transport)
+
+    assert transport.requests == []
+    assert "fake" not in str(error.value) and "falsa" not in str(error.value)
+
+
+def refresh(path, *outcomes, texts=("uno", "señal")):
+    transport = Transport(*outcomes)
+    return classify.refresh(list(texts), "model-x", path, transport, transport.waits.append)
+
+
+def test_successful_call_is_saved_and_read_back_without_a_key(tmp_path, monkeypatch):
+    path = tmp_path / "gemini" / "respuesta.json"
+
+    result = refresh(path, answer(items(2)))
+
+    content = path.read_text(encoding="utf-8")
+    assert json.loads(content) == {
+        "model": "model-x",
+        "model_version": "model-x-001",
+        "prompt_sha256": classify.prompt_hash(),
+        "texts": ["uno", "señal"],
+        "labels": {"uno": LOGISTICS, "señal": LOGISTICS},
+    }
+    assert '\n  "model": "model-x"' in content and "señal" in content
+    assert KEY not in content
+    assert [file.name for file in path.parent.iterdir()] == ["respuesta.json"]
+    monkeypatch.delenv("GEMINI_API_KEY")
+    assert classify.load_saved(path, ["uno", "señal"]) == result == json.loads(content)
+
+
+def test_failed_call_leaves_the_saved_response_untouched(tmp_path):
+    path = tmp_path / "respuesta.json"
+    path.write_text("previous", encoding="utf-8")
+
+    with pytest.raises(RuntimeError):
+        refresh(path, *[answer(items(1))] * 3)
+
+    assert path.read_text(encoding="utf-8") == "previous"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_prompt_hash_covers_the_prompt_and_the_schema(monkeypatch):
+    original = classify.prompt_hash()
+    monkeypatch.setattr(classify, "PROMPT", classify.PROMPT + " ")
+    with_prompt = classify.prompt_hash()
+    monkeypatch.undo()
+    monkeypatch.setattr(classify, "SCHEMA", classify.SCHEMA | {"type": "OBJECT"})
+
+    assert len(original) == 64
+    assert len({original, with_prompt, classify.prompt_hash()}) == 3
+
+
+@pytest.mark.parametrize("texts", [["uno"], ["señal", "uno"], ["uno", "señal", "tres"]])
+def test_saved_response_for_other_texts_asks_for_refresh(tmp_path, texts):
+    path = tmp_path / "respuesta.json"
+    refresh(path, answer(items(2)))
+
+    with pytest.raises(ValueError, match="--refresh"):
+        classify.load_saved(path, texts)
+
+
+def test_saved_response_for_another_prompt_asks_for_refresh(tmp_path, monkeypatch):
+    path = tmp_path / "respuesta.json"
+    refresh(path, answer(items(2)))
+    monkeypatch.setattr(classify, "PROMPT", classify.PROMPT + " ")
+
+    with pytest.raises(ValueError, match="--refresh"):
+        classify.load_saved(path, ["uno", "señal"])
+
+
+def test_missing_saved_response_asks_for_refresh(tmp_path):
+    with pytest.raises(ValueError, match="--refresh"):
+        classify.load_saved(tmp_path / "none.json", ["uno"])
