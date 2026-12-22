@@ -1,14 +1,14 @@
-# Cervecería Brava claims PoC
+# PoC de reclamos de Cervecería Brava
 
-A proof of concept that cleans about 400 free-text customer claims, classifies them with Gemini, and shows a Commercial Director where the claims and the money at risk are.
-It answers a technical challenge for a Data & AI Engineer Sr. (GCP) position.
+Una prueba de concepto que limpia unos 400 reclamos de clientes en texto libre, los clasifica con Gemini y le muestra a un Director Comercial dónde están los reclamos y el dinero en riesgo.
+Responde a un challenge técnico para un puesto de Data & AI Engineer Sr. (GCP).
 
-Owner: labdrian.
+Responsable: labdrian. Esta wiki se escribe en español (brava-poc-11); el código y los commits, en inglés.
 
-## Open work
+## Trabajo abierto (Open work)
 
-- [brava-poc](works/brava-poc/spec.md): spec accepted. Next: unit 1, Clean. The input CSV and the brief are in `~/Downloads`; the Gemini key is in `.env`, which git ignores.
+- [brava-poc](works/brava-poc/spec.md): spec aceptada. La unidad 1, Clean, está construida y en revisión. La consigna no está en el repositorio; la clave de Gemini va en `.env`, que git ignora.
 
-## Pages
+## Páginas
 
-- [Decisions of brava-poc](works/brava-poc/decisions.md)
+- [Decisiones de brava-poc](works/brava-poc/decisions.md)

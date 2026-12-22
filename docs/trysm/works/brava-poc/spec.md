@@ -1,70 +1,72 @@
 # brava-poc
 
-Status: Accepted on 2026-12-22 (brava-poc-9). Type of change: new project.
+Estado: aceptada el 2026-12-22 (brava-poc-9). Tipo de cambio: proyecto nuevo.
 
-## What and why
+## Qué y por qué
 
-Brava's Commercial Director cannot see what customers complain about, where, or how much order money is at risk. The PoC turns a CSV export (2026-09 to 2026-11) into a clean, classified dataset, an executive dashboard, a spreadsheet the Commercial team can query alone, and a production architecture for 1 million records a day.
+El Director Comercial de Brava no puede ver de qué se quejan los clientes, dónde, ni cuánto dinero en pedidos está en riesgo. La PoC convierte una exportación CSV (2026-09 a 2026-11) en un dataset limpio y clasificado, un dashboard ejecutivo, una planilla que el equipo Comercial puede consultar solo y una arquitectura productiva para 1 millón de registros diarios.
 
-The dashboard answers three questions: where the main focus of claims is; which zones, channels and products hold the most economic risk; which operational action comes first.
+El dashboard responde tres preguntas: dónde está el principal foco de reclamos; qué zonas, canales y productos concentran el mayor riesgo económico; qué acción operativa va primero.
 
-The brief asks for the focus "actualmente", so the first answer separates the three-month total from the latest month. A keyword reading of the raw data, before Gemini, shows why: the four texts about bad Honey go from 5 claims in September and 3 in October to 68 in November, about ARS 43 M, in every zone, while logistics leads the three-month total.
+La consigna pide el foco "actualmente", así que la primera respuesta separa el total de tres meses del último mes. Una lectura de los datos crudos por palabras clave, antes de Gemini, muestra por qué: los cuatro textos sobre Honey en mal estado pasan de 5 reclamos en septiembre y 3 en octubre a 68 en noviembre, unos ARS 43 M, en todas las zonas, mientras la logística lidera el total de tres meses.
 
-Deliverables: Git repository with a notebook, final dataset, Looker Studio dashboard, Google Sheets file, architecture diagram. Text the client reads is in Spanish; code and its documentation are in English.
+Entregables: repositorio Git con un notebook, dataset final, dashboard en Looker Studio, archivo de Google Sheets y diagrama de arquitectura. El texto que lee el cliente y esta wiki están en español (brava-poc-11); el código y sus comentarios, en inglés.
 
-## Definitions
+## Definiciones
 
-Decided: risk (brava-poc-2), amounts (brava-poc-3), urgency (brava-poc-4), product (brava-poc-5), accounts (brava-poc-1), storage (brava-poc-6), repository with notebook (brava-poc-7).
+Decididas: riesgo (brava-poc-2), montos (brava-poc-3), urgencia (brava-poc-4), producto (brava-poc-5), cuentas (brava-poc-1), almacenamiento (brava-poc-6), repositorio con notebook (brava-poc-7).
 
-Accepted with this spec (brava-poc-9):
+Aceptadas con esta spec (brava-poc-9):
 
-- **Duplicates**: the 18 repeated rows are identical in every column; keep one per `id_reclamo`. The same ID with different content stops the run with an error.
-- **Dates**: `YYYY-MM-DD`, `DD/MM/YYYY` and `DD-MM-YY`, stored as a date. Day comes first: 36 of the 53 slash dates have a first number above 12 and none has a second one above 12. A date in another format stops the run.
-- **Zone**: normalised to AMBA Oeste, AMBA Norte, AMBA Sur, CABA, Interior. The 14 empty ones come from the customer's other rows, since every customer has a single zone; they are flagged.
-- **Channel**: normalised to On-Premise (Bares/Resto), Distribuidor, Supermercado / Retail.
-- **Categories**: the five of the brief: Logística/Entrega, Calidad de Producto, Facturación, Quiebre de Stock, Consulta/Sin Reclamo. A real claim is any row outside the last one. A text that fits two takes the one of its root cause (brava-poc-8).
-- **Focus** is shown by number of claims and by amount, since the two can rank differently.
-- **Sentiment**: Negativo expresses harm or displeasure; Neutro states or asks something without either; Positivo is praise.
-- **Corrections to Gemini**: when the owner disagrees with a label, the prompt is corrected and all 29 texts run again. What still differs goes in a separate overrides file and its rows say `manual`; the saved response is never edited by hand.
-- **Comments without content** (empty, `N/A`, `Sin comentarios.`): not sent to Gemini; a rule sets Consulta/Sin Reclamo, Neutro, Baja, and a column says whether the rule, Gemini or a manual override classified the row.
-- **Gemini**: the 29 distinct texts go in one structured-output request, to a single model whose name is stored in the dataset, then join back to the rows. Only the comment text is sent, because Google uses free-tier content to improve its products. A missing or repeated item, or a value outside the allowed list, is retried and then stops the run; nothing is filled in silently. The response is saved in the repository, so the notebook runs again without a key.
+- **Duplicados**: las 18 filas repetidas son idénticas en todas las columnas; se conserva una por `id_reclamo`. El mismo ID con contenido distinto detiene la corrida con un error.
+- **Fechas**: `YYYY-MM-DD`, `DD/MM/YYYY` y `DD-MM-YY`, guardadas como fecha. El día va primero: 36 de las 53 fechas con barra tienen un primer número mayor que 12 y ninguna tiene un segundo número mayor que 12. Una fecha en otro formato detiene la corrida.
+- **Zona**: normalizada a AMBA Oeste, AMBA Norte, AMBA Sur, CABA, Interior. Las 14 vacías se completan con las demás filas del cliente, ya que cada cliente tiene una sola zona; quedan marcadas.
+- **Canal**: normalizado a On-Premise (Bares/Resto), Distribuidor, Supermercado / Retail.
+- **Categorías**: las cinco de la consigna: Logística/Entrega, Calidad de Producto, Facturación, Quiebre de Stock, Consulta/Sin Reclamo. Un reclamo real es toda fila fuera de la última. Un texto que entra en dos toma la de su causa de origen (brava-poc-8).
+- **Foco**: se muestra por cantidad de reclamos y por monto, porque el orden puede ser distinto.
+- **Sentimiento**: Negativo expresa daño o disgusto; Neutro informa o pregunta algo sin ninguno de los dos; Positivo es un elogio.
+- **Correcciones a Gemini**: cuando el responsable no está de acuerdo con una etiqueta, se corrige el prompt y los 29 textos se procesan otra vez. Lo que siga distinto va a un archivo de correcciones aparte y sus filas dicen `manual`; la respuesta guardada nunca se edita a mano.
+- **Comentarios sin contenido** (vacío, `N/A`, `Sin comentarios.`): no se envían a Gemini; una regla les asigna Consulta/Sin Reclamo, Neutro, Baja, y una columna dice si la fila la clasificó la regla, Gemini o una corrección manual.
+- **Gemini**: los 29 textos distintos van en un solo pedido de salida estructurada, a un único modelo cuyo nombre queda en el dataset, y después se unen a las filas. Solo se envía el texto del comentario, porque Google usa el contenido del nivel gratuito para mejorar sus productos. Un ítem faltante o repetido, o un valor fuera de la lista permitida, se reintenta y después detiene la corrida; nada se completa en silencio. La respuesta se guarda en el repositorio, así el notebook corre de nuevo sin clave.
 
-## Technology
+## Tecnología
 
-| Need | Choice | Checked |
-|------|--------|---------|
-| Processing | Python with pandas: a small tested module, and one notebook that explains it and opens in Colab. Its first cell fetches the repository at a fixed version, since Colab opens the notebook file alone | Versions pinned when built |
-| Classification | `gemini-3.8-flash`, or `gemini-3.6-flash` while the first is overloaded; both stable and free of charge on the free tier; key in `GEMINI_API_KEY` | [models](https://aistudio.google.com/docs/models), [pricing](https://aistudio.google.com/docs/pricing), 2026-12-22. Text limits are not published there. On 2026-12-22 the key worked with 3.6; 3.8 answered 503 or timed out |
-| Storage | BigQuery sandbox: no card, 10 GiB, tables expire after 60 days, no DML or streaming; CSV loaded from the console | [sandbox](https://docs.cloud.google.com/bigquery/docs/sandbox), [load quickstart](https://docs.cloud.google.com/bigquery/docs/quickstarts/load-data-console), which covers the sandbox, 2026-12-22. `bq load` without billing is not checked |
-| Dashboard | Looker Studio (renamed Data Studio in April 2026), built in the browser, with owner's credentials so viewers need no access to BigQuery | [rename](https://cloud.google.com/blog/products/data-analytics/looker-studio-is-data-studio), [credentials](https://docs.cloud.google.com/data-studio/data-credentials-article), 2026-12-22 |
-| Spreadsheet | Google Sheets through its connector, filtered with slicers, which a read-only visitor can use | Connected to the personal account; [slicers](https://support.google.com/docs/answer/9245556), 2026-12-22. Use while signed out is not checked |
+| Necesidad | Elección | Verificado |
+|-----------|----------|------------|
+| Procesamiento | Python con pandas: un módulo chico y probado, y un notebook que lo explica y abre en Colab. Su primera celda descarga el repositorio en una versión fija, porque Colab abre solo el archivo del notebook | Versiones fijadas al construir: Python 3.13 y pandas 2.2.3, las que publica [Colab](https://github.com/googlecolab/backend-info), 2026-12-22 |
+| Clasificación | `gemini-3.8-flash`, o `gemini-3.6-flash` mientras el primero esté saturado; los dos estables y sin costo en el nivel gratuito; clave en `GEMINI_API_KEY` | [modelos](https://aistudio.google.com/docs/models), [precios](https://aistudio.google.com/docs/pricing), 2026-12-22. Ahí no se publican los límites de texto. El 2026-12-22 la clave funcionó con 3.6; 3.8 respondió 503 o agotó el tiempo |
+| Almacenamiento | BigQuery sandbox: sin tarjeta, 10 GiB, las tablas vencen a los 60 días, sin DML ni streaming; CSV cargado desde la consola | [sandbox](https://docs.cloud.google.com/bigquery/docs/sandbox), [guía de carga](https://docs.cloud.google.com/bigquery/docs/quickstarts/load-data-console), que cubre el sandbox, 2026-12-22. `bq load` sin facturación no está verificado |
+| Dashboard | Looker Studio (renombrado Data Studio en abril de 2026), armado en el navegador, con credenciales del propietario para que quien lo mire no necesite acceso a BigQuery | [cambio de nombre](https://cloud.google.com/blog/products/data-analytics/looker-studio-is-data-studio), [credenciales](https://docs.cloud.google.com/data-studio/data-credentials-article), 2026-12-22 |
+| Planilla | Google Sheets a través de su conector, filtrada con segmentadores de datos (slicers), que un visitante de solo lectura puede usar | Conectado a la cuenta personal; [slicers](https://support.google.com/docs/answer/9245556), 2026-12-22. El uso sin iniciar sesión no está verificado |
 
-Skills: `dataviz` for the dashboard, `anthropic-skills:google-workspace` for the spreadsheet. None to install.
+Skills: `dataviz` para el dashboard, `anthropic-skills:google-workspace` para la planilla. Ninguna para instalar.
 
-Design: the brand of the brief, Ámbar Dorado `#D97706`, Negro Malta `#1C1917`, Crema Espuma `#F5F5F4`, Gris Pizarra `#57534E`, and the logo in the brief's PDF.
+Diseño: la marca de la consigna, Ámbar Dorado `#D97706`, Negro Malta `#1C1917`, Crema Espuma `#F5F5F4`, Gris Pizarra `#57534E`, y el logo del PDF de la consigna.
 
-## Out of scope
+## Fuera de alcance
 
-- Deploying the production architecture: it is a diagram.
-- Connected Sheets, and any resource that needs billing.
-- Estimating missing amounts or correcting the product of a row.
+- Desplegar la arquitectura productiva: es un diagrama.
+- Connected Sheets y cualquier recurso que necesite facturación.
+- Estimar montos faltantes o corregir el producto de una fila.
 
 ## Units
 
-| ID | Unit | Result | Check | Status |
-|----|------|--------|-------|--------|
-| 1 | Clean | Clean dataset with quality flags, and a short table of each problem and its criterion | Tests pass; 400 rows, no empty zone, 5 zones, 3 channels, 10 empty amounts, amounts add up to ARS 306,375,958.81 | Pending |
-| 2 | Classify | Category, sentiment and urgency on every row | Tests pass without network; the owner reviews the 29 classified texts and approves the resulting critical risk; 373 real claims holding ARS 296,557,873.39, or each difference explained | Pending |
-| 3 | Publish data | Final CSV, and the BigQuery table | Row count and total amount match between CSV and BigQuery | Pending |
-| 4 | Notebook | Notebook with the exploration, the criteria and the results | Runs from start to end in a real Colab session, opened from the link to be delivered, without a key. Needs the public repository pushed first (brava-poc-10) | Pending |
-| 5 | Spreadsheet | Data copy, pivot table by zone and category (count and amount), formula indicator, trend by month, chart, slicers | Totals match the CSV; in a private window, a read-only visitor changes a slicer and the figures change | Pending |
-| 6 | Dashboard | One-page Looker Studio report with interactive filters, the monthly change by category, the recommended action, and high-resolution captures | Totals match the CSV; the link opens in a private window; the captures are readable | Pending |
-| 7 | Architecture | One slide, exported to PDF: ingestion, batch and streaming enrichment, orchestration, cost control, security and privacy, for 1 million records a day | Covers each component the brief lists; service claims checked in current documentation | Pending |
+Las unidades de trabajo. trysm lee este título y la columna ID, por eso el título queda en inglés.
 
-The recommended action of unit 6 is written from the classified data, and the owner approves it.
+| ID | Unidad | Resultado | Verificación | Estado |
+|----|--------|-----------|--------------|--------|
+| 1 | Clean | Dataset limpio con marcas de calidad, y una tabla corta de cada problema y su criterio | Los tests pasan; 400 filas, ninguna zona vacía, 5 zonas, 3 canales, 10 montos vacíos, los montos suman ARS 306.375.958,81 | En revisión |
+| 2 | Classify | Categoría, sentimiento y urgencia en cada fila | Los tests pasan sin red; el responsable revisa los 29 textos clasificados y aprueba el riesgo crítico resultante; 373 reclamos reales por ARS 296.557.873,39, o cada diferencia explicada | Pendiente |
+| 3 | Publish data | CSV final y la tabla de BigQuery | La cantidad de filas y el monto total coinciden entre el CSV y BigQuery | Pendiente |
+| 4 | Notebook | Notebook con la exploración, los criterios y los resultados | Corre de principio a fin en una sesión real de Colab, abierto desde el enlace que se entrega, sin clave. Necesita antes el repositorio público (brava-poc-10) | Pendiente |
+| 5 | Spreadsheet | Copia de los datos, tabla dinámica por zona y categoría (cantidad y monto), indicador con fórmula, tendencia por mes, gráfico, segmentadores | Los totales coinciden con el CSV; en una ventana privada, un visitante de solo lectura cambia un segmentador y las cifras cambian | Pendiente |
+| 6 | Dashboard | Reporte de Looker Studio de una página con filtros interactivos, el cambio mensual por categoría, la acción recomendada y capturas de alta resolución | Los totales coinciden con el CSV; el enlace abre en una ventana privada; las capturas se leen bien | Pendiente |
+| 7 | Architecture | Una slide, exportada a PDF: ingesta, enriquecimiento por lotes y streaming, orquestación, control de costos, seguridad y privacidad, para 1 millón de registros diarios | Cubre cada componente que lista la consigna; lo que afirma de cada servicio está verificado en la documentación vigente | En curso |
 
-## Handover
+La acción recomendada de la unidad 6 se escribe a partir de los datos clasificados, y el responsable la aprueba.
 
-One email with five items: the repository link and the link that opens its notebook in Colab, the final dataset (file or link), the Looker Studio link or captures, the Google Sheets link, and the architecture diagram as PDF. Before it is sent, every link is opened in a private window, signed out, to prove that the evaluators can see it. The email always carries the captures and says when the BigQuery tables expire; the CSV reloads them.
+## Entrega
 
-Delivery: the repository is public (brava-poc-10). Creating it, pushing, and sending the email each wait for the owner's yes.
+Un correo con cinco ítems: el enlace al repositorio y el que abre su notebook en Colab, el dataset final (archivo o enlace), el enlace o las capturas de Looker Studio, el enlace de Google Sheets y el diagrama de arquitectura en PDF. Antes de enviarlo, cada enlace se abre en una ventana privada, sin sesión iniciada, para probar que los evaluadores pueden verlo. El correo siempre lleva las capturas y dice cuándo vencen las tablas de BigQuery; el CSV las vuelve a cargar.
+
+El repositorio es público (brava-poc-10). Crearlo, hacer push y enviar el correo esperan, cada uno, el sí del responsable.
