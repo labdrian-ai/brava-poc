@@ -397,6 +397,23 @@ def test_missing_saved_response_asks_for_refresh(tmp_path):
         classify.load_saved(tmp_path / "none.json", ["uno"])
 
 
+@pytest.mark.parametrize(
+    "labels, message",
+    [
+        ({"uno": LOGISTICS}, "one set of labels per text"),
+        ({"uno": LOGISTICS, "señal": QUERY, "tres": QUERY}, "one set of labels per text"),
+        ({"uno": LOGISTICS, "señal": QUERY | {"urgencia": "Critica"}}, "urgencia 'Critica'"),
+    ],
+)
+def test_saved_response_with_bad_labels_raises(tmp_path, labels, message):
+    path = tmp_path / "respuesta.json"
+    content = refresh(path, answer(items(2))) | {"labels": labels}
+    path.write_text(json.dumps(content), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=message):
+        classify.load_saved(path, ["uno", "señal"])
+
+
 def test_risk_summary_adds_real_and_critical_claims_to_the_cent():
     real = {"categoria_reclamo": "Facturación", "urgencia": "Media"}
     critical = {"categoria_reclamo": "Logística/Entrega", "urgencia": "Alta"}
@@ -484,6 +501,18 @@ def test_command_without_a_saved_response_writes_nothing(files):
     with pytest.raises(ValueError, match="--refresh"):
         run(files, [])
 
+    assert not files["enriched_file"].exists()
+
+
+def test_command_rejects_a_model_without_refresh(files, capsys):
+    run(files, ["--refresh"], answer(items(1)))
+    files["enriched_file"].unlink()
+
+    with pytest.raises(SystemExit) as error:
+        run(files, ["--model", "gemini-3.6-flash"])
+
+    assert error.value.code == 2
+    assert "--model needs --refresh" in capsys.readouterr().err
     assert not files["enriched_file"].exists()
 
 

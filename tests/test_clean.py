@@ -258,8 +258,8 @@ def test_export_without_rows_raises(tmp_path):
     assert not (tmp_path / "clean").exists()
 
 
-def test_extra_column_is_dropped_before_deduplicating():
-    frame = raw({"email": "a@x.com"}, {"email": "b@x.com"})[["email", *reversed(clean.COLUMNS)]]
+def test_extra_column_is_not_published():
+    frame = raw({"email": "a@x.com"}, {"email": "a@x.com"})[["email", *reversed(clean.COLUMNS)]]
 
     result = clean.clean(frame)
     report = clean.quality_report(frame)
@@ -273,6 +273,15 @@ def test_extra_column_is_dropped_before_deduplicating():
         "producto_discrepante",
     ]
     assert report["filas_afectadas"].iloc[0] == 1
+
+
+def test_same_id_with_a_different_extra_column_raises():
+    frame = raw({"email": "a@x.com"}, {"email": "b@x.com"})
+
+    with pytest.raises(ValueError, match="REC-1: repeated with different content"):
+        clean.clean(frame)
+    with pytest.raises(ValueError, match="REC-1: repeated with different content"):
+        clean.quality_report(frame)
 
 
 def test_blank_zone_counts_only_as_empty():

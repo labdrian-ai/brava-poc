@@ -153,7 +153,8 @@ def clean(raw):
         raise ValueError(f"missing columns: {', '.join(missing)}")
     if raw.empty:
         raise ValueError("the export has no rows")
-    result = raw[list(COLUMNS)].drop_duplicates().reset_index(drop=True)
+    # Every raw column counts: rows that differ only in an unpublished one still conflict.
+    result = raw.drop_duplicates().reset_index(drop=True)[list(COLUMNS)]
     for column in ("id_reclamo", "id_cliente"):
         _parse(result, column, _id)
     repeated = result["id_reclamo"][result["id_reclamo"].duplicated()]
@@ -178,7 +179,7 @@ def clean(raw):
 def quality_report(raw):
     """Count each problem of the export. The client reads it, so its text is in Spanish."""
     result = clean(raw)
-    unique = raw[list(COLUMNS)].drop_duplicates().reset_index(drop=True)
+    unique = raw.drop_duplicates().reset_index(drop=True)
     removed = len(raw) - len(unique)
     rows = [
         (

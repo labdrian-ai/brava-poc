@@ -219,6 +219,10 @@ def load_saved(path, texts):
         raise ValueError(f"{path} answers other texts: {again}")
     if saved["prompt_sha256"] != prompt_hash():
         raise ValueError(f"{path} answers another prompt: {again}")
+    if set(saved["labels"]) != set(texts):
+        raise ValueError(f"{path} does not hold one set of labels per text: {again}")
+    for text, labels in saved["labels"].items():
+        _check_labels(labels, f"{path}: comment {text!r}")
     return saved
 
 
@@ -293,12 +297,15 @@ def main(
 ):
     parser = argparse.ArgumentParser(prog="python -m brava.classify", description=__doc__)
     parser.add_argument("--refresh", action="store_true", help="call Gemini and save its answer")
-    parser.add_argument("--model", default=DEFAULT_MODEL, help="model used by --refresh")
+    parser.add_argument("--model", help=f"model used by --refresh (default: {DEFAULT_MODEL})")
     args = parser.parse_args(argv)
+    if args.model is not None and not args.refresh:
+        parser.error("--model needs --refresh")
     rows = read_raw(clean_file)
     comments = texts(rows)
     if args.refresh:
-        saved = refresh(comments, args.model, saved_file, opener, sleep)
+        model = DEFAULT_MODEL if args.model is None else args.model
+        saved = refresh(comments, model, saved_file, opener, sleep)
     else:
         saved = load_saved(saved_file, comments)
     result = classify(rows, saved, load_overrides(overrides_file, comments))
