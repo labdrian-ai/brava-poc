@@ -1,6 +1,6 @@
 # brava-poc
 
-Estado: aceptada el 2026-12-22 (brava-poc-9). Tipo de cambio: proyecto nuevo.
+Estado: aceptada (brava-poc-9) y entregada el 2026-12-22. Tipo de cambio: proyecto nuevo.
 
 ## Qué y por qué
 

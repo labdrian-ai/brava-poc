@@ -7,7 +7,7 @@ Responsable: labdrian. Esta wiki se escribe en español (brava-poc-11); el códi
 
 ## Trabajo abierto (Open work)
 
-- [brava-poc](works/brava-poc/spec.md): las siete unidades están hechas y el repositorio es público. Falta enviar el correo de la entrega. La consigna no está en el repositorio; la clave de Gemini va en `.env`, que git ignora.
+- [brava-poc](works/brava-poc/spec.md): entregada el 2026-12-22, con las siete unidades hechas. Las tablas de BigQuery que alimentan el dashboard vencen el 2027-02-20. La consigna no está en el repositorio; la clave de Gemini va en `.env`, que git ignora.
 
 ## Páginas
 
