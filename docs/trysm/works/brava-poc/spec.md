@@ -56,7 +56,7 @@ Design: the brand of the brief, Ámbar Dorado `#D97706`, Negro Malta `#1C1917`, 
 | 1 | Clean | Clean dataset with quality flags, and a short table of each problem and its criterion | Tests pass; 400 rows, no empty zone, 5 zones, 3 channels, 10 empty amounts, amounts add up to ARS 306,375,958.81 | Pending |
 | 2 | Classify | Category, sentiment and urgency on every row | Tests pass without network; the owner reviews the 29 classified texts and approves the resulting critical risk; 373 real claims holding ARS 296,557,873.39, or each difference explained | Pending |
 | 3 | Publish data | Final CSV, and the BigQuery table | Row count and total amount match between CSV and BigQuery | Pending |
-| 4 | Notebook | Notebook with the exploration, the criteria and the results | Runs from start to end in a real Colab session, opened from the link to be delivered, without a key. Needs the repository's visibility settled first | Pending |
+| 4 | Notebook | Notebook with the exploration, the criteria and the results | Runs from start to end in a real Colab session, opened from the link to be delivered, without a key. Needs the public repository pushed first (brava-poc-10) | Pending |
 | 5 | Spreadsheet | Data copy, pivot table by zone and category (count and amount), formula indicator, trend by month, chart, slicers | Totals match the CSV; in a private window, a read-only visitor changes a slicer and the figures change | Pending |
 | 6 | Dashboard | One-page Looker Studio report with interactive filters, the monthly change by category, the recommended action, and high-resolution captures | Totals match the CSV; the link opens in a private window; the captures are readable | Pending |
 | 7 | Architecture | One slide, exported to PDF: ingestion, batch and streaming enrichment, orchestration, cost control, security and privacy, for 1 million records a day | Covers each component the brief lists; service claims checked in current documentation | Pending |
@@ -67,4 +67,4 @@ The recommended action of unit 6 is written from the classified data, and the ow
 
 One email with five items: the repository link and the link that opens its notebook in Colab, the final dataset (file or link), the Looker Studio link or captures, the Google Sheets link, and the architecture diagram as PDF. Before it is sent, every link is opened in a private window, signed out, to prove that the evaluators can see it. The email always carries the captures and says when the BigQuery tables expire; the CSV reloads them.
 
-Delivery: Open. Whether the repository is public, and sending the email, are the owner's decisions.
+Delivery: the repository is public (brava-poc-10). Creating it, pushing, and sending the email each wait for the owner's yes.
