@@ -40,6 +40,8 @@ Para preguntarle de nuevo a Gemini, definí `GEMINI_API_KEY` en el entorno y cor
 | `data/enriched/` | El dataset final |
 | `notebooks/` | El notebook con la exploración, los criterios y los resultados |
 | `tests/` | Pruebas |
+| `docs/tablero/` | Captura del tablero |
+| `docs/arquitectura/` | Diapositiva de arquitectura, con sus fuentes |
 | `docs/trysm/` | Especificación y decisiones |
 
 ## Decisiones
@@ -48,4 +50,10 @@ Los criterios (qué es riesgo, cómo se tratan los montos, qué significa cada u
 
 ## Tablero, planilla y arquitectura
 
-<!-- links: parent fills in -->
+- **Tablero**: [Brava - Reclamos y dinero en riesgo](https://datastudio.google.com/reporting/ffff7c8d-8aea-4532-927e-956dc60b2b7d) en Data Studio (ex Looker Studio), con filtros por zona, canal, producto, categoría, urgencia y mes. Data Studio pide entrar con una cuenta de Google, cualquiera sirve; sin cuenta, está la captura, también en [PDF](docs/tablero/tablero.pdf).
+- **Planilla**: [Cervecería Brava - Análisis de reclamos](https://docs.google.com/spreadsheets/d/1cr5HtHf8QdygeQO6dLEQy65Tm1oEoHfo2jzBwseLKDw/edit) en Google Sheets. Se abre sin cuenta, y los segmentadores de la hoja Análisis funcionan en modo de solo lectura.
+- **Arquitectura productiva**: [diapositiva en PDF](docs/arquitectura/arquitectura.pdf) para 1 millón de registros por día, con sus [fuentes y supuestos](docs/arquitectura/fuentes.md).
+
+Las tablas de BigQuery que alimentan el tablero vencen el 2027-02-20, por el límite del sandbox. `data/enriched/reclamos_enriquecidos.csv` las vuelve a cargar.
+
+![Tablero de reclamos de Brava](docs/tablero/tablero.png)
