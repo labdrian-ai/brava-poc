@@ -1,5 +1,6 @@
 """Clean the claims export into one row per claim, with quality flags."""
 
+import csv
 import re
 from pathlib import Path
 
@@ -62,11 +63,29 @@ _PRODUCTS = {
 }
 _PRODUCT_NAMED = re.compile(rf"\b({'|'.join(_PRODUCTS.values())})\b", re.IGNORECASE)
 
-# float() alone would also take "nan", "inf", "1e5" and "1_000".
-_AMOUNT = re.compile(r"-?[0-9]+(\.[0-9]+)?")
+# float() alone would also take "nan", "inf", "1e5" and "1_000". At most two decimals:
+# "697.607" is a number with a thousands separator, not 697 pesos.
+_AMOUNT = re.compile(r"-?[0-9]+(\.[0-9]{1,2})?")
+
+
+def _check_field_counts(path):
+    """pandas pads a short line with empty strings, so the counts are checked first."""
+    with open(path, newline="", encoding="utf-8-sig") as file:
+        reader = csv.reader(file)
+        header = next(reader, [])
+        start = reader.line_num + 1
+        for fields in reader:
+            if fields and len(fields) != len(header):
+                row = dict(zip(header, fields))
+                named = f", id_reclamo {row['id_reclamo']}" if row.get("id_reclamo") else ""
+                raise ValueError(
+                    f"line {start}{named}: {len(fields)} fields, the header has {len(header)}"
+                )
+            start = reader.line_num + 1
 
 
 def read_raw(path):
+    _check_field_counts(path)
     # keep_default_na=False: by default "N/A" and an empty field both read as missing.
     return pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
 
@@ -82,6 +101,12 @@ def _date(text):
             year, month, day = (int(match[part]) for part in ("year", "month", "day"))
             return pd.Timestamp(year + 2000 if len(match["year"]) == 2 else year, month, day)
     raise ValueError(text)
+
+
+def _id(text):
+    if not text.strip():
+        raise ValueError(text)
+    return text
 
 
 def _zone(text):
@@ -126,7 +151,11 @@ def clean(raw):
     missing = [column for column in COLUMNS if column not in raw.columns]
     if missing:
         raise ValueError(f"missing columns: {', '.join(missing)}")
-    result = raw.drop_duplicates().reset_index(drop=True)
+    if raw.empty:
+        raise ValueError("the export has no rows")
+    result = raw[list(COLUMNS)].drop_duplicates().reset_index(drop=True)
+    for column in ("id_reclamo", "id_cliente"):
+        _parse(result, column, _id)
     repeated = result["id_reclamo"][result["id_reclamo"].duplicated()]
     if not repeated.empty:
         raise ValueError(f"id_reclamo {repeated.iloc[0]}: repeated with different content")
@@ -149,13 +178,15 @@ def clean(raw):
 def quality_report(raw):
     """Count each problem of the export. The client reads it, so its text is in Spanish."""
     result = clean(raw)
-    unique = raw.drop_duplicates().reset_index(drop=True)
+    unique = raw[list(COLUMNS)].drop_duplicates().reset_index(drop=True)
     removed = len(raw) - len(unique)
     rows = [
         (
             "Filas duplicadas",
             removed,
-            f"Filas idénticas en todas las columnas: se conserva una y se eliminaron {removed}.",
+            f"Filas idénticas en todas las columnas: se conserva una y se eliminaron {removed}. "
+            f"Este conteo es sobre las {len(raw)} filas exportadas; "
+            f"los demás, sobre los {len(unique)} reclamos únicos.",
         ),
         (
             "Fechas en formato no ISO",
@@ -164,7 +195,7 @@ def quality_report(raw):
         ),
         (
             "Zonas escritas de distintas formas",
-            ((unique["zona"] != "") & (unique["zona"] != result["zona"])).sum(),
+            ((unique["zona"].str.strip() != "") & (unique["zona"] != result["zona"])).sum(),
             "Se unifican en AMBA Oeste, AMBA Norte, AMBA Sur, CABA e Interior.",
         ),
         (
@@ -198,18 +229,27 @@ def quality_report(raw):
 
 def main(raw_file=RAW_FILE, clean_dir=CLEAN_DIR):
     raw = read_raw(raw_file)
-    # Both tables are built before writing, so a failed run leaves no output.
     tables = {"reclamos_limpios.csv": clean(raw), "calidad_de_datos.csv": quality_report(raw)}
-    Path(clean_dir).mkdir(parents=True, exist_ok=True)
-    for name, table in tables.items():
-        table.to_csv(
-            Path(clean_dir) / name,
-            index=False,
-            encoding="utf-8",
-            lineterminator="\n",
-            date_format="%Y-%m-%d",
-            float_format="%.2f",
-        )
+    # A failure while building or writing leaves the previous outputs untouched.
+    # The two renames at the end are not atomic as a pair.
+    clean_dir = Path(clean_dir)
+    clean_dir.mkdir(parents=True, exist_ok=True)
+    temporaries = {name: clean_dir / f".{name}.tmp" for name in tables}
+    try:
+        for name, table in tables.items():
+            table.to_csv(
+                temporaries[name],
+                index=False,
+                encoding="utf-8",
+                lineterminator="\n",
+                date_format="%Y-%m-%d",
+                float_format="%.2f",
+            )
+        for name, temporary in temporaries.items():
+            temporary.replace(clean_dir / name)
+    finally:
+        for temporary in temporaries.values():
+            temporary.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

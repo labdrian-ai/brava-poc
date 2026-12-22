@@ -1,5 +1,5 @@
 problema,filas_afectadas,criterio
-Filas duplicadas,18,Filas idénticas en todas las columnas: se conserva una y se eliminaron 18.
+Filas duplicadas,18,"Filas idénticas en todas las columnas: se conserva una y se eliminaron 18. Este conteo es sobre las 418 filas exportadas; los demás, sobre los 400 reclamos únicos."
 Fechas en formato no ISO,45,DD/MM/AAAA y DD-MM-AA se leen con el día primero y se guardan como AAAA-MM-DD.
 Zonas escritas de distintas formas,50,"Se unifican en AMBA Oeste, AMBA Norte, AMBA Sur, CABA e Interior."
 Zonas vacías,14,Se completan con la zona de los demás registros del mismo cliente y se marcan.
