@@ -261,16 +261,21 @@ def test_narrative_names_the_category_leader_by_count_and_by_amount():
     def millions(value):
         return es(Decimal(str(value)) / 1_000_000, 1)
 
-    leader, quality = "Logística/Entrega", "Calidad de Producto"
+    leader, quality, billing = "Logística/Entrega", "Calidad de Producto", "Facturación"
     assert counts.index[0] == amounts.index[0] == leader
     assert list(counts.index).index(quality) == 1
-    assert list(amounts.index).index(quality) == 2
+    # The missing amounts could swap second and third place, so the text must not rank them.
+    missing = real["monto_pedido_ars"].isna().groupby(real["categoria_reclamo"]).sum()
+    assert list(amounts.index[1:3]) == [billing, quality]
+    assert missing[quality] > 0 and missing[billing] == 0
     share = es(100 * amounts[leader] / amounts.sum(), 0)
     text = narrative()
     for phrase in (
         f"{leader} encabeza en cantidad, con {counts[leader]} reclamos",
         f"y en monto, con ARS {millions(amounts[leader])} M ({share} %)",
         f"{quality} es segunda por cantidad ({counts[quality]})",
-        f"tercera por monto (ARS {millions(amounts[quality])} M)",
+        f"casi empatada con {billing} por monto (ARS {millions(amounts[quality])} M "
+        f"y ARS {millions(amounts[billing])} M)",
+        f"{missing[quality]} de sus reclamos no tienen monto y ninguno de {billing}",
     ):
         assert phrase in text, phrase
