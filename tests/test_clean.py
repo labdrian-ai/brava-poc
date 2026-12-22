@@ -1,4 +1,7 @@
+import os
+import subprocess
 from decimal import Decimal
+from importlib.metadata import version
 from pathlib import Path
 
 import pandas as pd
@@ -385,3 +388,23 @@ def test_failure_while_writing_leaves_the_previous_outputs(tmp_path, monkeypatch
 
     assert sorted(path.name for path in out.iterdir()) == names
     assert [(out / name).read_text(encoding="utf-8") for name in names] == ["previous"] * 2
+
+
+def test_locked_libraries_are_the_ones_colab_runs():
+    installed = {name: version(name) for name in ("numpy", "python-dateutil", "pytz")}
+
+    assert installed == {"numpy": "2.4.6", "python-dateutil": "2.9.0.post0", "pytz": "2025.2"}
+
+
+def test_git_does_not_rewrite_line_endings_under_data(tmp_path):
+    path = "data/raw/reclamos_ventas_cerveceria_brava.csv"
+    output = subprocess.run(
+        ["git", "check-attr", "text", "--", path],
+        cwd=RAW.parents[2],
+        env=os.environ | {"HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+    assert output == f"{path}: text: unset\n"

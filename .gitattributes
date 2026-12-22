@@ -1,0 +1,2 @@
+# Data files are compared byte for byte: git must not rewrite their line endings.
+data/** -text
