@@ -1,6 +1,7 @@
 import io
 import json
 import traceback
+from decimal import Decimal
 from email.message import Message
 from http.client import IncompleteRead
 from pathlib import Path
@@ -394,3 +395,104 @@ def test_saved_response_for_another_prompt_asks_for_refresh(tmp_path, monkeypatc
 def test_missing_saved_response_asks_for_refresh(tmp_path):
     with pytest.raises(ValueError, match="--refresh"):
         classify.load_saved(tmp_path / "none.json", ["uno"])
+
+
+def test_risk_summary_adds_real_and_critical_claims_to_the_cent():
+    real = {"categoria_reclamo": "Facturación", "urgencia": "Media"}
+    critical = {"categoria_reclamo": "Logística/Entrega", "urgencia": "Alta"}
+    none = {"categoria_reclamo": "Consulta/Sin Reclamo", "urgencia": "Alta"}
+    table = pd.DataFrame(
+        [real, real, critical, critical, critical, none],
+    ).assign(
+        monto_pedido_ars=["0.10", "0.20", "12345678901234.56", "0.01", "", "999.00"]
+    )
+
+    assert classify.risk_summary(table) == {
+        "real_claims": 5,
+        "real_amount": Decimal("12345678901234.87"),
+        "critical_claims": 3,
+        "critical_amount": Decimal("12345678901234.57"),
+        "real_without_amount": 1,
+    }
+
+
+def test_risk_summary_takes_the_numeric_amounts_clean_returns():
+    table = pd.DataFrame([LOGISTICS] * 3).assign(monto_pedido_ars=[0.1, 0.2, float("nan")])
+
+    summary = classify.risk_summary(table)
+
+    assert summary["real_amount"] == Decimal("0.3")
+    assert summary["real_without_amount"] == 1
+
+
+@pytest.fixture
+def files(tmp_path):
+    source = tmp_path / "clean.csv"
+    rows('roto, "mal"', "N/A", "", amounts=["1234.50", "", "-0.10"]).to_csv(source, index=False)
+    return {
+        "clean_file": source,
+        "enriched_file": tmp_path / "enriched" / "out.csv",
+        "saved_file": tmp_path / "gemini" / "respuesta.json",
+        "overrides_file": tmp_path / "gemini" / "correcciones.csv",
+    }
+
+
+def run(files, argv, *outcomes):
+    transport = Transport(*outcomes)
+    classify.main(argv, **files, opener=transport, sleep=transport.waits.append)
+    return transport
+
+
+def test_command_refreshes_with_the_default_model_then_runs_offline(files, monkeypatch, capsys):
+    first = run(files, ["--refresh"], answer(items(1)))
+
+    assert "/models/gemini-3.8-flash:generateContent" in first.requests[0].full_url
+    written = files["enriched_file"].read_bytes()
+    assert written == (
+        "id_reclamo,monto_pedido_ars,comentario_cliente,categoria_reclamo,sentimiento,"
+        "urgencia,clasificado_por,modelo_ia\n"
+        'REC-1,1234.50,"roto, ""mal""",Logística/Entrega,Negativo,Alta,gemini,gemini-3.8-flash\n'
+        "REC-2,,N/A,Consulta/Sin Reclamo,Neutro,Baja,regla,\n"
+        "REC-3,-0.10,,Consulta/Sin Reclamo,Neutro,Baja,regla,\n"
+    ).encode()
+    assert [file.name for file in files["enriched_file"].parent.iterdir()] == ["out.csv"]
+    assert capsys.readouterr().out == (
+        "Real claims: 1, ARS 1234.50 (0 without amount)\n"
+        "Critical claims: 1, ARS 1234.50\n"
+    )
+
+    monkeypatch.delenv("GEMINI_API_KEY")
+    assert run(files, []).requests == []
+    assert files["enriched_file"].read_bytes() == written
+
+
+def test_command_takes_the_model_and_applies_overrides(files):
+    files["overrides_file"].parent.mkdir()
+    write_overrides(files["overrides_file"], {"comentario_cliente": 'roto, "mal"'} | QUERY)
+
+    transport = run(files, ["--refresh", "--model", "gemini-3.6-flash"], answer(items(1)))
+
+    assert "/models/gemini-3.6-flash:" in transport.requests[0].full_url
+    result = classify.read_raw(files["enriched_file"])
+    assert result[ADDED].iloc[0].to_dict() == QUERY | {
+        "clasificado_por": "manual",
+        "modelo_ia": "gemini-3.6-flash",
+    }
+
+
+def test_command_without_a_saved_response_writes_nothing(files):
+    with pytest.raises(ValueError, match="--refresh"):
+        run(files, [])
+
+    assert not files["enriched_file"].exists()
+
+
+def test_real_file_columns_stay_textually_identical(tmp_path, files):
+    source = classify.read_raw(CLEAN)
+    count = len(classify.texts(source))
+
+    run(files | {"clean_file": CLEAN}, ["--refresh"], answer(items(count)))
+
+    result = classify.read_raw(files["enriched_file"])
+    pd.testing.assert_frame_equal(result[list(source.columns)], source)
+    assert len(source) == 400
