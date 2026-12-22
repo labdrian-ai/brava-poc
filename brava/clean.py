@@ -1,6 +1,7 @@
 """Clean the claims export into one row per claim, with quality flags."""
 
 import re
+from pathlib import Path
 
 import pandas as pd
 
@@ -10,6 +11,10 @@ _DATES = (
     re.compile(r"(?P<day>[0-9]{2})/(?P<month>[0-9]{2})/(?P<year>[0-9]{4})"),
     re.compile(r"(?P<day>[0-9]{2})-(?P<month>[0-9]{2})-(?P<year>[0-9]{2})"),
 )
+
+_DATA = Path(__file__).resolve().parents[1] / "data"
+RAW_FILE = _DATA / "raw" / "reclamos_ventas_cerveceria_brava.csv"
+CLEAN_DIR = _DATA / "clean"
 
 COLUMNS = (
     "id_reclamo",
@@ -139,3 +144,73 @@ def clean(raw):
         for product, comment in zip(products, result["comentario_cliente"])
     ]
     return result
+
+
+def quality_report(raw):
+    """Count each problem of the export. The client reads it, so its text is in Spanish."""
+    result = clean(raw)
+    unique = raw.drop_duplicates().reset_index(drop=True)
+    removed = len(raw) - len(unique)
+    rows = [
+        (
+            "Filas duplicadas",
+            removed,
+            f"Filas idénticas en todas las columnas: se conserva una y se eliminaron {removed}.",
+        ),
+        (
+            "Fechas en formato no ISO",
+            (~unique["fecha_registro"].str.fullmatch(_DATES[0].pattern)).sum(),
+            "DD/MM/AAAA y DD-MM-AA se leen con el día primero y se guardan como AAAA-MM-DD.",
+        ),
+        (
+            "Zonas escritas de distintas formas",
+            ((unique["zona"] != "") & (unique["zona"] != result["zona"])).sum(),
+            "Se unifican en AMBA Oeste, AMBA Norte, AMBA Sur, CABA e Interior.",
+        ),
+        (
+            "Zonas vacías",
+            result["zona_imputada"].sum(),
+            "Se completan con la zona de los demás registros del mismo cliente y se marcan.",
+        ),
+        (
+            "Canales escritos de distintas formas",
+            (unique["canal"] != result["canal"]).sum(),
+            "Se unifican en On-Premise (Bares/Resto), Distribuidor y Supermercado / Retail.",
+        ),
+        (
+            "Montos negativos",
+            result["monto_signo_corregido"].sum(),
+            "Se toman como error de signo: se guardan en positivo y se marcan.",
+        ),
+        (
+            "Montos vacíos",
+            result["monto_faltante"].sum(),
+            "Quedan vacíos y se marcan; no se estiman. El reclamo se cuenta igual.",
+        ),
+        (
+            "Comentarios que nombran otro producto",
+            result["producto_discrepante"].sum(),
+            "Se marcan; el análisis usa la columna producto, que no se corrige.",
+        ),
+    ]
+    return pd.DataFrame(rows, columns=["problema", "filas_afectadas", "criterio"])
+
+
+def main(raw_file=RAW_FILE, clean_dir=CLEAN_DIR):
+    raw = read_raw(raw_file)
+    # Both tables are built before writing, so a failed run leaves no output.
+    tables = {"reclamos_limpios.csv": clean(raw), "calidad_de_datos.csv": quality_report(raw)}
+    Path(clean_dir).mkdir(parents=True, exist_ok=True)
+    for name, table in tables.items():
+        table.to_csv(
+            Path(clean_dir) / name,
+            index=False,
+            encoding="utf-8",
+            lineterminator="\n",
+            date_format="%Y-%m-%d",
+            float_format="%.2f",
+        )
+
+
+if __name__ == "__main__":
+    main()

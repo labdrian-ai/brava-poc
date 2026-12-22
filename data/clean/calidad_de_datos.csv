@@ -1,0 +1,9 @@
+problema,filas_afectadas,criterio
+Filas duplicadas,18,Filas idénticas en todas las columnas: se conserva una y se eliminaron 18.
+Fechas en formato no ISO,45,DD/MM/AAAA y DD-MM-AA se leen con el día primero y se guardan como AAAA-MM-DD.
+Zonas escritas de distintas formas,50,"Se unifican en AMBA Oeste, AMBA Norte, AMBA Sur, CABA e Interior."
+Zonas vacías,14,Se completan con la zona de los demás registros del mismo cliente y se marcan.
+Canales escritos de distintas formas,20,"Se unifican en On-Premise (Bares/Resto), Distribuidor y Supermercado / Retail."
+Montos negativos,5,Se toman como error de signo: se guardan en positivo y se marcan.
+Montos vacíos,10,Quedan vacíos y se marcan; no se estiman. El reclamo se cuenta igual.
+Comentarios que nombran otro producto,28,"Se marcan; el análisis usa la columna producto, que no se corrige."

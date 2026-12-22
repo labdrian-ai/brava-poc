@@ -214,3 +214,69 @@ def test_comment_passes_through_and_na_stays_distinct_from_empty(tmp_path):
 
     assert result.columns[0] == "id_reclamo"
     assert list(result["comentario_cliente"]) == comments
+
+
+def test_quality_report_counts_each_problem():
+    rows = [
+        {"id_reclamo": "REC-1", "fecha_registro": "01/09/2026", "zona": "caba", "canal": "Retail"},
+        {"id_reclamo": "REC-1", "fecha_registro": "01/09/2026", "zona": "caba", "canal": "Retail"},
+        {"id_reclamo": "REC-1", "fecha_registro": "01/09/2026", "zona": "caba", "canal": "Retail"},
+        {"id_reclamo": "REC-2", "fecha_registro": "02-09-26", "zona": ""},
+        {"id_reclamo": "REC-3", "zona": "CABA", "monto_pedido_ars": "-5"},
+        {"id_reclamo": "REC-4", "monto_pedido_ars": "", "comentario_cliente": "Honey"},
+    ]
+
+    report = clean.quality_report(raw(*rows))
+
+    assert list(report.columns) == ["problema", "filas_afectadas", "criterio"]
+    assert dict(zip(report["problema"], report["filas_afectadas"])) == {
+        "Filas duplicadas": 2,
+        "Fechas en formato no ISO": 2,
+        "Zonas escritas de distintas formas": 1,
+        "Zonas vacías": 1,
+        "Canales escritos de distintas formas": 1,
+        "Montos negativos": 1,
+        "Montos vacíos": 1,
+        "Comentarios que nombran otro producto": 1,
+    }
+    criteria = dict(zip(report["problema"], report["criterio"]))
+    assert "se eliminaron 2" in criteria["Filas duplicadas"]
+    assert all(criteria.values())
+
+
+def write_raw(path, *rows):
+    raw(*rows).to_csv(path, index=False, encoding="utf-8-sig")
+    return path
+
+
+def test_run_writes_the_two_files(tmp_path):
+    source = write_raw(
+        tmp_path / "raw.csv",
+        {"fecha_registro": "05/09/2026", "monto_pedido_ars": "-1.5", "comentario_cliente": "N/A"},
+        {"id_reclamo": "REC-2", "monto_pedido_ars": "", "comentario_cliente": ""},
+    )
+    out = tmp_path / "clean"
+
+    clean.main(source, out)
+
+    assert (out / "reclamos_limpios.csv").read_bytes() == (
+        ",".join(clean.COLUMNS)
+        + ",zona_imputada,monto_signo_corregido,monto_faltante,producto_discrepante\n"
+        "REC-1,2026-09-05,CLI-1,Bar,Distribuidor,CABA,Brava IPA Barril 50L,1.50,N/A,"
+        "False,True,False,False\n"
+        "REC-2,2026-09-01,CLI-1,Bar,Distribuidor,CABA,Brava IPA Barril 50L,,,"
+        "False,False,True,False\n"
+    ).encode()
+    report = (out / "calidad_de_datos.csv").read_text(encoding="utf-8")
+    assert report.startswith("problema,filas_afectadas,criterio\nFilas duplicadas,0,")
+    assert "Montos vacíos,1," in report
+
+
+def test_failed_run_writes_no_file(tmp_path):
+    source = write_raw(tmp_path / "raw.csv", {}, {"id_reclamo": "REC-2", "canal": "Kiosco"})
+    out = tmp_path / "clean"
+
+    with pytest.raises(ValueError, match="REC-2"):
+        clean.main(source, out)
+
+    assert not out.exists()
