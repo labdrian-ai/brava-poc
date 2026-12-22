@@ -10,7 +10,7 @@ Prueba de concepto que convierte la exportación de reclamos de una cervecería 
 
 ## Abrir en Colab
 
-[![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/OWNER/brava-poc/blob/v1.0.0/notebooks/reclamos_brava.ipynb)
+[![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/labdrian-ai/brava-poc/blob/v1.0.0/notebooks/reclamos_brava.ipynb)
 
 No hace falta clave: usa la respuesta de Gemini guardada en el repositorio.
 

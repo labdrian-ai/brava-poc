@@ -123,9 +123,7 @@ def test_setup_cell_clones_the_tag_when_brava_is_not_there(isolated):
     for command in (["init", "-q"], ["add", "brava"], ["commit", "-qm", "x"], ["tag", "v1.0.0"]):
         subprocess.run([*git, *command], check=True)
     source = cell("REPO_URL =")
-    assert 'REPO_URL = "https://github.com/OWNER/brava-poc.git"' in source or re.search(
-        r'REPO_URL = "https://github\.com/[\w-]+/brava-poc\.git"', source
-    )
+    assert 'REPO_URL = "https://github.com/labdrian-ai/brava-poc.git"' in source
     assert 'REPO_REF = "v1.0.0"' in source
     source = re.sub(r'REPO_URL = "[^"]+"', f'REPO_URL = "{origin.as_uri()}"', source)
     work = isolated / "content"
