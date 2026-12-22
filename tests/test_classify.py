@@ -525,3 +525,17 @@ def test_real_file_columns_stay_textually_identical(tmp_path, files):
     result = classify.read_raw(files["enriched_file"])
     pd.testing.assert_frame_equal(result[list(source.columns)], source)
     assert len(source) == 400
+
+
+def test_committed_enriched_file_matches_the_code_and_the_approved_figures(tmp_path):
+    enriched = tmp_path / "enriched.csv"
+    classify.main([], enriched_file=enriched)
+    assert enriched.read_bytes() == classify.ENRICHED_FILE.read_bytes()
+    # Approved by the owner in brava-poc-12.
+    assert classify.risk_summary(classify.read_raw(enriched)) == {
+        "real_claims": 373,
+        "real_amount": Decimal("296557873.39"),
+        "critical_claims": 215,
+        "critical_amount": Decimal("185202548.03"),
+        "real_without_amount": 10,
+    }

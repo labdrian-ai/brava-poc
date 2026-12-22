@@ -7,7 +7,7 @@ Responsable: labdrian. Esta wiki se escribe en español (brava-poc-11); el códi
 
 ## Trabajo abierto (Open work)
 
-- [brava-poc](works/brava-poc/spec.md): spec aceptada. La unidad 1, Clean, está construida y en revisión. La consigna no está en el repositorio; la clave de Gemini va en `.env`, que git ignora.
+- [brava-poc](works/brava-poc/spec.md): spec aceptada. Hechas: las unidades 1, Clean, y 2, Classify. El estado de cada una está en la tabla de la spec. La consigna no está en el repositorio; la clave de Gemini va en `.env`, que git ignora.
 
 ## Páginas
 
